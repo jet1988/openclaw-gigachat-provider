@@ -1,36 +1,24 @@
 # GigaChat Provider для OpenClaw
 
 > **Форк.** Основа — [vadimau/openclaw-gigachat-provider](https://github.com/vadimau/openclaw-gigachat-provider)
-> (автор Vadim Abrosimov, MIT). Здесь добавлена **генерация изображений** тем же
-> провайдером. Подробнее — [Что добавлено в форке](#что-добавлено-в-форке).
+> (автор Vadim Abrosimov, MIT).
 
-Плагин-провайдер `gigachat` для OpenClaw: подключает бесплатные модели GigaChat по тарифу
-`GIGACHAT_API_PERS`, совместим с агентским режимом OpenClaw (вызов инструментов)
-и **рисует картинки** тем же провайдером — отдельный image-плагин не нужен.
+Провайдер `gigachat` для OpenClaw: бесплатные модели GigaChat по тарифу `GIGACHAT_API_PERS`,
+агентский режим с инструментами и **генерация изображений** — всё через один провайдер.
 
-## Зачем нужен мост
+## Что добавлено в форке
 
-GigaChat отдаёт OpenAI-совместимый API, но с тремя отличиями:
+Оригинал умеет только текст. Здесь добавлено рисование.
 
-1. Авторизация не по статическому ключу, а по OAuth-токену на 30 минут
-   (`https://ngw.devices.sberbank.ru:9443/api/v2/oauth`).
-2. TLS-цепочка подписана сертификатами НУЦ Минцифры, которых нет в стандартном хранилище Node.
-3. Инструменты и стрим используют старый формат `functions` / `function_call`, а аргументы
-   функции приходят объектом, а не JSON-строкой.
+- Отдельный image-плагин не нужен: тот же `gigachat` рисует и общается.
+- Модели изображений: `GigaChat-3-Ultra` (по умолчанию), `GigaChat-3-Pro`,
+  `GigaChat-2-Max`, `GigaChat-2-Pro`.
+- Один ключ авторизации, один OAuth-токен, один плагин в конфиге.
+- Исправлено чтение бинарных ответов: раньше скачанный JPEG портился
+  (подробности в [CHANGELOG](CHANGELOG.md)).
 
-Плагин поднимает локальный OpenAI-совместимый мост на `127.0.0.1:18080` и переводит запросы
-туда и обратно:
-
-```
-OpenClaw ──OpenAI API──▶ 127.0.0.1:18080 ──GigaChat API──▶ api.giga.chat
-                              │
-                              ├─ OAuth-токен и его обновление
-                              ├─ TLS по сертификатам Минцифры
-                              ├─ tools ⇄ functions, tool_calls ⇄ function_call
-                              └─ SSE-стрим в формате OpenAI
-```
-
-Мост работает только на loopback и не требует Python, gpt2giga или отдельных процессов.
+Новые файлы: `lib/image.js` (провайдер изображений). Изменены: `index.js`,
+`openclaw.plugin.json`, `lib/credentials.js`.
 
 ## Модели
 
@@ -47,41 +35,33 @@ OpenClaw ──OpenAI API──▶ 127.0.0.1:18080 ──GigaChat API──▶ a
 
 Из ClawHub:
 
-```powershell
-openclaw plugins install clawhub:vadimau/openclaw-gigachat-provider
+```bash
+openclaw plugins install clawhub:jet1988/openclaw-gigachat-provider
 ```
 
 Из GitHub:
 
-```powershell
-openclaw plugins install git:github.com/vadimau/openclaw-gigachat-provider@v0.1.1
+```bash
+openclaw plugins install git:github.com/jet1988/openclaw-gigachat-provider
 ```
 
-Из локальной папки для разработки:
+Проверка после установки:
 
-```powershell
-openclaw plugins install --link "C:\Users\Vadim\Documents\MultiTool\Giga\gigachat-plugin" --accept-capabilities --force
-```
-
-Проверка:
-
-```powershell
+```bash
 openclaw plugins inspect gigachat --runtime --json
-Invoke-RestMethod http://127.0.0.1:18080/health
+curl http://127.0.0.1:18080/health
 openclaw models list --provider gigachat --json
 ```
 
 ## Ключ доступа
 
-Ключ берётся в личном кабинете [developers.sber.ru](https://developers.sber.ru/) после создания
-приложения GigaChat API. Подходят оба варианта:
+Ключ берётся в личном кабинете [developers.sber.ru](https://developers.sber.ru/) после
+создания приложения GigaChat API. Подходят оба варианта:
 
 - готовая строка «Ключ авторизации» (Base64 от `Client ID:Client Secret`);
 - пара `Client ID` и `Client Secret` — плагин сам закодирует их в Base64.
 
-Ключ можно положить двумя способами.
-
-### Вариант A: в настройки плагина (рекомендуется)
+### В настройках плагина (рекомендуется)
 
 `~/.openclaw/openclaw.json`:
 
@@ -105,7 +85,20 @@ openclaw models list --provider gigachat --json
 
 Вместо `authKey` можно указать `clientId` и `clientSecret`.
 
-### Вариант B: напрямую в провайдере
+### Переменные окружения
+
+Если удобнее хранить секрет вне конфига:
+
+- `GIGACHAT_AUTH_KEY` — ключ авторизации;
+- `GIGACHAT_CLIENT_ID` и `GIGACHAT_CLIENT_SECRET` — пара клиента;
+- `GIGACHAT_SCOPE` — по умолчанию `GIGACHAT_API_PERS`;
+- `GIGACHAT_BRIDGE_PORT` — порт моста;
+- `GIGACHAT_CA_FILE` — дополнительный CA-bundle;
+- `GIGACHAT_INSECURE_TLS=1` — отключить проверку TLS (только для отладки).
+
+## Настройка моделей
+
+Подключение провайдера к мосту плагина:
 
 ```json
 {
@@ -125,21 +118,25 @@ openclaw models list --provider gigachat --json
 }
 ```
 
-Если ключ лежит в `models.providers.gigachat.apiKey`, `plugins.entries.gigachat.config.authKey`
-не нужен: мост использует входящий Bearer-токен как ключ GigaChat.
+Если ключ уже в `plugins.entries.gigachat.config.authKey`, в `apiKey` можно поставить
+любое непустое значение — мост возьмёт ключ из настроек плагина.
 
-### Переменные окружения
+### Текст
 
-Если удобнее хранить секрет вне конфига:
+Основная модель или fallback:
 
-- `GIGACHAT_AUTH_KEY` — ключ авторизации;
-- `GIGACHAT_CLIENT_ID` и `GIGACHAT_CLIENT_SECRET` — пара клиента;
-- `GIGACHAT_SCOPE` — по умолчанию `GIGACHAT_API_PERS`;
-- `GIGACHAT_BRIDGE_PORT` — порт моста;
-- `GIGACHAT_CA_FILE` — дополнительный CA-bundle;
-- `GIGACHAT_INSECURE_TLS=1` — отключить проверку TLS (только для отладки).
-
-## Выбор модели
+```json
+{
+  "agents": {
+    "defaults": {
+      "model": {
+        "primary": "opencode-go/deepseek-v4.1-flash",
+        "fallbacks": ["gigachat/GigaChat-3-Ultra"]
+      }
+    }
+  }
+}
+```
 
 Для отдельного агента:
 
@@ -147,12 +144,7 @@ openclaw models list --provider gigachat --json
 {
   "agents": {
     "list": [
-      {
-        "id": "ruslan",
-        "name": "Ruslan",
-        "model": "gigachat/GigaChat-2-Pro",
-        "workspace": "C:\\Users\\Vadim\\.openclaw\\agents\\ruslan\\workspace"
-      }
+      { "id": "ruslan", "name": "Ruslan", "model": "gigachat/GigaChat-2-Pro" }
     ]
   }
 }
@@ -160,73 +152,11 @@ openclaw models list --provider gigachat --json
 
 Или переключить основную модель:
 
-```powershell
+```bash
 openclaw models set gigachat/GigaChat-3-Ultra
 ```
 
-## Что добавлено в форке
-
-Форк от [vadimau/openclaw-gigachat-provider](https://github.com/vadimau/openclaw-gigachat-provider).
-Оригинал умеет только текст. Здесь добавлено рисование — **без второго плагина
-и без второго провайдера**.
-
-| Что | Где |
-| --- | --- |
-| Провайдер изображений `gigachat` | `lib/image.js` (новый файл, ~210 строк) |
-| Регистрация через `api.registerImageGenerationProvider` | `index.js` |
-| `contracts.imageGenerationProviders: ["gigachat"]` | `openclaw.plugin.json` |
-| Чтение бинарных ответов без порчи байтов | `readBodyBuffer()` в `lib/credentials.js` |
-| Раздел про изображения и раздел «Грабли» | `README.md` |
-| Версия `0.2.0` и запись о релизе | `package.json`, `CHANGELOG.md` |
-
-### Чем это отличается от других решений
-
-Обычно картинки в GigaChat делают отдельным плагином с отдельным provider id.
-Здесь id один — `gigachat`, и он же работает в чате:
-
-```json
-{
-  "agents": {
-    "defaults": {
-      "mediaModels": { "image": { "primary": "gigachat/GigaChat-3-Ultra" } }
-    }
-  }
-}
-```
-
-Один ключ авторизации, один OAuth-токен, один набор моделей, один плагин в конфиге.
-
-### Рабочий протокол (и почему остальные не работают)
-
-Проверено на живом API:
-
-| Вариант запроса | Результат |
-| --- | --- |
-| `functions` + `function_call: "auto"` | ❌ только `function_call`, без картинки |
-| **`function_call: "auto"` без `functions`** | ✅ `<img src="UUID" fuse="true"/>` |
-| Без указаний | ❌ текст «я не могу сгенерировать изображение» |
-| `functions` без `auto` | ❌ только `function_call` |
-| Два шага с `functions_state_id` | ❌ текст без картинки |
-
-`temperature` на результат не влияет — проверено с ним и без него.
-
-### Исправленный баг: порча бинарника
-
-Самая дорогая часть работы. Картинка скачивалась, размер совпадал, но файл
-не открывался ничем.
-
-Причина: ответ читался через `.toString("utf8")`. Заголовок JPEG `\xff\xd8\xff\xe0`
-— невалидный UTF-8, поэтому каждый такой байт превращался в символ замены
-`\xef\xbf\xbd`. Файл получался нужного размера и полностью нерабочим.
-
-Лечение — `readBodyBuffer()` в `lib/credentials.js`, возвращающий
-`Buffer.concat(chunks)` без декодирования. Старый `readBody()` остался обёрткой,
-текстовые ответы не затронуты.
-
-## Генерация изображений
-
-Тот же провайдер `gigachat` умеет рисовать — отдельного плагина не нужно.
-Модели: `GigaChat-3-Ultra` (по умолчанию), `GigaChat-3-Pro`, `GigaChat-2-Max`, `GigaChat-2-Pro`.
+### Изображения
 
 ```json
 {
@@ -243,49 +173,32 @@ openclaw models set gigachat/GigaChat-3-Ultra
 }
 ```
 
-Из кода:
+Генерация:
 
 ```js
 await api.runTool("image_generate", {
   model: "gigachat/GigaChat-3-Ultra",
-  prompt: "Флакон духов на мраморном постаменте, мягкий свет",
+  prompt: "Флакон духов на мраморном постаменте, мягкий дневной свет",
 });
 ```
 
-### Как это работает
-
-GigaChat 3 рисует **за один запрос**: `function_call: "auto"` **без** блока `functions` —
-модель сама вызывает `text2image` и возвращает тег
-`<img src="UUID" fuse="true"/>`. По UUID плагин скачивает файл через
-`GET /files/{id}/content`.
-
-Двухшаговый протокол (`functions` → ручной `function_call` с `functions_state_id`)
-картинку **не возвращает** — только текст. Проверено на живом API.
-
-### Грабли
-
-Ответ с картинкой — бинарный. Скачивать его нужно сырыми байтами:
-если прогнать JPEG через `.toString("utf8")`, заголовок `\xff\xd8\xff\xe0`
-превратится в символы замены `\xef\xbf\xbd`, и файл будет невалидным
-при правильном размере. В плагине для этого есть `readBodyBuffer()`.
+Размер изображения — 1024×1024, формат JPEG.
 
 ## Проверка без OpenClaw
 
-```powershell
-$headers = @{ Authorization = "Bearer ВАШ_КЛЮЧ_АВТОРИЗАЦИИ"; "Content-Type" = "application/json" }
-$body = @{
-  model = "GigaChat-2"
-  messages = @(@{ role = "user"; content = "Столица России?" })
-  stream = $false
-} | ConvertTo-Json -Depth 5
-Invoke-RestMethod -Uri "http://127.0.0.1:18080/v1/chat/completions" -Method Post -Headers $headers -Body $body
+```bash
+curl -s http://127.0.0.1:18080/v1/chat/completions \
+  -H "Authorization: Bearer ВАШ_КЛЮЧ_АВТОРИЗАЦИИ" \
+  -H "Content-Type: application/json" \
+  -d '{"model":"GigaChat-2","messages":[{"role":"user","content":"Столица России?"}],"stream":false}'
 ```
 
 Ожидаемый ответ — JSON в формате OpenAI с `choices[0].message.content = "Москва"`.
 
 ## Ограничения
 
-- Поддерживается только текст. Изображения и аудио пока не передаются в GigaChat.
+- В GigaChat передаётся только текст: картинки и аудио **на вход** не поддерживаются.
+  Генерация изображений — отдельная возможность, она работает.
 - У физлиц доступен один поток, поэтому мост ставит запросы в очередь по ключу.
 - Параллельные вызовы инструментов не поддерживаются: GigaChat v1 принимает один
   `function_call` за сообщение. При нескольких `tool_calls` мост разворачивает их в
@@ -308,27 +221,45 @@ Invoke-RestMethod -Uri "http://127.0.0.1:18080/v1/chat/completions" -Method Post
 
 Логи моста пишутся в лог плагина с префиксом `[gigachat]`.
 
-## Файлы
+## Структура
 
 ```
-gigachat-plugin/
-├── index.js                 # регистрация провайдера и сервиса
+openclaw-gigachat-provider/
+├── index.js                 # регистрация провайдеров текста и изображений
 ├── openclaw.plugin.json     # манифест, модели, схема настроек
 ├── package.json
 ├── lib/
 │   ├── credentials.js       # OAuth-токен, TLS, HTTP-запросы
 │   ├── gigachat.js          # клиент GigaChat
+│   ├── image.js             # генерация изображений
 │   ├── models.js            # список бесплатных моделей
 │   ├── server.js            # локальный OpenAI-совместимый мост
 │   ├── settings.js          # настройки плагина
 │   └── transform.js         # tools ⇄ functions и SSE
-├── certs/                   # Russian Trusted Root CA и Sub CA
-└── test/                    # тесты преобразований и моста
+└── certs/                   # Russian Trusted Root CA и Sub CA
 ```
 
-Запуск тестов:
+## Как это работает
 
-```powershell
-cd C:\Users\Vadim\Documents\MultiTool\Giga\gigachat-plugin
-node --test test\transform.test.js test\bridge.test.js
+GigaChat отдаёт OpenAI-совместимый API, но с тремя отличиями:
+
+1. Авторизация по OAuth-токену на 30 минут (`ngw.devices.sberbank.ru`), а не по статическому ключу.
+2. TLS-цепочка подписана сертификатами НУЦ Минцифры, которых нет в стандартном хранилище Node.
+3. Инструменты и стрим используют формат `functions` / `function_call`, а аргументы
+   функции приходят объектом, а не JSON-строкой.
+
+Плагин поднимает локальный мост на `127.0.0.1:18080` и переводит запросы туда и обратно:
+
 ```
+OpenClaw ──OpenAI API──▶ 127.0.0.1:18080 ──GigaChat API──▶ api.giga.chat
+                              ├─ OAuth-токен и его обновление
+                              ├─ TLS по сертификатам Минцифры
+                              ├─ tools ⇄ functions, tool_calls ⇄ function_call
+                              └─ SSE-стрим в формате OpenAI
+```
+
+Мост работает только на loopback и не требует Python, gpt2giga или отдельных процессов.
+
+## Лицензия
+
+MIT — см. [LICENSE](LICENSE).
