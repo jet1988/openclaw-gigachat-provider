@@ -1,5 +1,9 @@
 # GigaChat Provider для OpenClaw
 
+> **Форк.** Основа — [vadimau/openclaw-gigachat-provider](https://github.com/vadimau/openclaw-gigachat-provider)
+> (автор Vadim Abrosimov, MIT). Здесь добавлена **генерация изображений** тем же
+> провайдером. Подробнее — [Что добавлено в форке](#что-добавлено-в-форке).
+
 Плагин-провайдер `gigachat` для OpenClaw: подключает бесплатные модели GigaChat по тарифу
 `GIGACHAT_API_PERS`, совместим с агентским режимом OpenClaw (вызов инструментов)
 и **рисует картинки** тем же провайдером — отдельный image-плагин не нужен.
@@ -159,6 +163,65 @@ openclaw models list --provider gigachat --json
 ```powershell
 openclaw models set gigachat/GigaChat-3-Ultra
 ```
+
+## Что добавлено в форке
+
+Форк от [vadimau/openclaw-gigachat-provider](https://github.com/vadimau/openclaw-gigachat-provider).
+Оригинал умеет только текст. Здесь добавлено рисование — **без второго плагина
+и без второго провайдера**.
+
+| Что | Где |
+| --- | --- |
+| Провайдер изображений `gigachat` | `lib/image.js` (новый файл, ~210 строк) |
+| Регистрация через `api.registerImageGenerationProvider` | `index.js` |
+| `contracts.imageGenerationProviders: ["gigachat"]` | `openclaw.plugin.json` |
+| Чтение бинарных ответов без порчи байтов | `readBodyBuffer()` в `lib/credentials.js` |
+| Раздел про изображения и раздел «Грабли» | `README.md` |
+| Версия `0.2.0` и запись о релизе | `package.json`, `CHANGELOG.md` |
+
+### Чем это отличается от других решений
+
+Обычно картинки в GigaChat делают отдельным плагином с отдельным provider id.
+Здесь id один — `gigachat`, и он же работает в чате:
+
+```json
+{
+  "agents": {
+    "defaults": {
+      "mediaModels": { "image": { "primary": "gigachat/GigaChat-3-Ultra" } }
+    }
+  }
+}
+```
+
+Один ключ авторизации, один OAuth-токен, один набор моделей, один плагин в конфиге.
+
+### Рабочий протокол (и почему остальные не работают)
+
+Проверено на живом API:
+
+| Вариант запроса | Результат |
+| --- | --- |
+| `functions` + `function_call: "auto"` | ❌ только `function_call`, без картинки |
+| **`function_call: "auto"` без `functions`** | ✅ `<img src="UUID" fuse="true"/>` |
+| Без указаний | ❌ текст «я не могу сгенерировать изображение» |
+| `functions` без `auto` | ❌ только `function_call` |
+| Два шага с `functions_state_id` | ❌ текст без картинки |
+
+`temperature` на результат не влияет — проверено с ним и без него.
+
+### Исправленный баг: порча бинарника
+
+Самая дорогая часть работы. Картинка скачивалась, размер совпадал, но файл
+не открывался ничем.
+
+Причина: ответ читался через `.toString("utf8")`. Заголовок JPEG `\xff\xd8\xff\xe0`
+— невалидный UTF-8, поэтому каждый такой байт превращался в символ замены
+`\xef\xbf\xbd`. Файл получался нужного размера и полностью нерабочим.
+
+Лечение — `readBodyBuffer()` в `lib/credentials.js`, возвращающий
+`Buffer.concat(chunks)` без декодирования. Старый `readBody()` остался обёрткой,
+текстовые ответы не затронуты.
 
 ## Генерация изображений
 

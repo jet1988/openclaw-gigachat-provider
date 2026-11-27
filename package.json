@@ -5,14 +5,14 @@
   "type": "module",
   "main": "./index.js",
   "license": "MIT",
-  "author": "juliaassistent",
+  "author": "jet1988",
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/juliaassistent/openclaw-gigachat-provider.git"
+    "url": "git+https://github.com/jet1988/openclaw-gigachat-provider.git"
   },
-  "homepage": "https://github.com/juliaassistent/openclaw-gigachat-provider#readme",
+  "homepage": "https://github.com/jet1988/openclaw-gigachat-provider#readme",
   "bugs": {
-    "url": "https://github.com/juliaassistent/openclaw-gigachat-provider/issues"
+    "url": "https://github.com/jet1988/openclaw-gigachat-provider/issues"
   },
   "keywords": [
     "openclaw",
@@ -49,7 +49,7 @@
       "pluginApi": ">=2026.11.4"
     },
     "install": {
-      "clawhubSpec": "clawhub:juliaassistent/openclaw-gigachat-provider",
+      "clawhubSpec": "clawhub:jet1988/openclaw-gigachat-provider",
       "defaultChoice": "clawhub",
       "minHostVersion": ">=2026.11.4"
     },
