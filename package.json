@@ -1,0 +1,64 @@
+{
+  "name": "openclaw-gigachat-provider",
+  "version": "0.2.0",
+  "description": "GigaChat provider for OpenClaw: chat + image generation (GigaChat-3-Ultra) through one provider, OAuth, Russian Trusted CA, embedded OpenAI-compatible bridge with tools support.",
+  "type": "module",
+  "main": "./index.js",
+  "license": "MIT",
+  "author": "juliaassistent",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/juliaassistent/openclaw-gigachat-provider.git"
+  },
+  "homepage": "https://github.com/juliaassistent/openclaw-gigachat-provider#readme",
+  "bugs": {
+    "url": "https://github.com/juliaassistent/openclaw-gigachat-provider/issues"
+  },
+  "keywords": [
+    "openclaw",
+    "openclaw-plugin",
+    "gigachat",
+    "sber",
+    "llm",
+    "russian",
+    "openai-compatible",
+    "image-generation",
+    "text2image",
+    "kandinsky"
+  ],
+  "files": [
+    "index.js",
+    "lib",
+    "certs",
+    "openclaw.plugin.json",
+    "README.md",
+    "CHANGELOG.md",
+    "LICENSE"
+  ],
+  "scripts": {
+    "test": "node --test test/transform.test.js test/bridge.test.js"
+  },
+  "engines": {
+    "node": ">=22"
+  },
+  "openclaw": {
+    "extensions": [
+      "./index.js"
+    ],
+    "compat": {
+      "pluginApi": ">=2026.11.4"
+    },
+    "install": {
+      "clawhubSpec": "clawhub:juliaassistent/openclaw-gigachat-provider",
+      "defaultChoice": "clawhub",
+      "minHostVersion": ">=2026.11.4"
+    },
+    "build": {
+      "openclawVersion": "2026.11.4",
+      "bundledDist": false
+    },
+    "release": {
+      "publishToClawHub": true
+    }
+  }
+}
